@@ -19,6 +19,7 @@
 #include <QtWidgets>
 #include <QDateTime>
 #include <QHeaderView>
+#include <QClipboard>
 #include <QAbstractItemModel>
 #include <QMainWindow>
 #include <QMessageBox>
@@ -166,7 +167,10 @@ MainForm::MainForm() {
     connect(mainFormWidget.mainTableView, SIGNAL(clicked(const QModelIndex &)), this, SLOT(doTableClicked(const QModelIndex &)));
     connect(mainFormWidget.mainTableView->horizontalHeader(),
             SIGNAL(sectionResized(int, int, int)), this, SLOT(columnWidthSave(int, int, int)));
-    // Right-click on a table row to set/clear its per-BSSID alias
+    // Allow selecting multiple cells (horizontally and vertically) for Copy
+    mainFormWidget.mainTableView->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    mainFormWidget.mainTableView->setSelectionBehavior(QAbstractItemView::SelectItems);
+    // Right-click on the table for Copy and per-BSSID alias actions
     mainFormWidget.mainTableView->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(mainFormWidget.mainTableView, SIGNAL(customContextMenuRequested(const QPoint &)),
             this, SLOT(showTableContextMenu(const QPoint &)));
@@ -870,17 +874,40 @@ std::string MainForm::displayName(int tbi) const
 
 void MainForm::showTableContextMenu(const QPoint& pos)
 {
-    QModelIndex proxyIndex = mainFormWidget.mainTableView->indexAt(pos);
-    if (!proxyIndex.isValid()) return;
-    int tbi = proxyModel_->mapToSource(proxyIndex).row();
-    if (tbi < 0 || tbi > maxTableIndex_) return;
+    auto* view = mainFormWidget.mainTableView;
+    // Use the current selection; if empty, fall back to the cell under the cursor.
+    QModelIndexList context = view->selectionModel()->selectedIndexes();
+    if (context.isEmpty()) {
+        QModelIndex under = view->indexAt(pos);
+        if (under.isValid()) context.append(under);
+    }
+
+    // Collect the unique (proxy) rows the selection spans. Alias actions only make
+    // sense for a single BSSID, i.e. exactly one row.
+    QSet<int> rows;
+    QModelIndex anchor;
+    for (const QModelIndex& idx : context) {
+        if (!idx.isValid()) continue;
+        rows.insert(idx.row());
+        if (!anchor.isValid()) anchor = idx;
+    }
+    bool singleRow = (rows.size() == 1) && anchor.isValid();
+    int tbi = singleRow ? proxyModel_->mapToSource(anchor).row() : -1;
+    bool aliasable = singleRow && tbi >= 0 && tbi <= maxTableIndex_;
 
     QMenu menu(this);
+    QAction* copyAct = menu.addAction("Copy");
+    copyAct->setEnabled(!context.isEmpty());
+    menu.addSeparator();
     QAction* setAct = menu.addAction("Set alias...");
+    setAct->setEnabled(aliasable);
     QAction* clearAct = menu.addAction("Clear alias");
-    clearAct->setEnabled(!cellDataRay_[tbi].alias.empty());
-    QAction* chosen = menu.exec(mainFormWidget.mainTableView->viewport()->mapToGlobal(pos));
-    if (chosen == setAct) {
+    clearAct->setEnabled(aliasable && !cellDataRay_[tbi].alias.empty());
+
+    QAction* chosen = menu.exec(view->viewport()->mapToGlobal(pos));
+    if (chosen == copyAct) {
+        copySelection(context);
+    } else if (chosen == setAct) {
         editAlias(tbi);
     } else if (chosen == clearAct) {
         cellDataRay_[tbi].alias.clear();
@@ -889,6 +916,41 @@ void MainForm::showTableContextMenu(const QPoint& pos)
         fillTable();
         fillPlots();
     }
+}
+
+void MainForm::copySelection(const QModelIndexList& indexes)
+{
+    // Drop invalid cells and cells of hidden columns.
+    QModelIndexList cells;
+    for (const QModelIndex& idx : indexes) {
+        if (!idx.isValid()) continue;
+        if (mainFormWidget.mainTableView->isColumnHidden(idx.column())) continue;
+        cells.append(idx);
+    }
+    if (cells.isEmpty()) return;
+
+    // Sort by row, then by visual column position so reordered columns copy correctly.
+    auto* header = mainFormWidget.mainTableView->horizontalHeader();
+    std::sort(cells.begin(), cells.end(), [header](const QModelIndex& a, const QModelIndex& b) {
+        if (a.row() != b.row()) return a.row() < b.row();
+        return header->visualIndex(a.column()) < header->visualIndex(b.column());
+    });
+
+    // Build TSV: tabs between columns, newlines between rows.
+    QString text;
+    int prevRow = cells.first().row();
+    bool firstInRow = true;
+    for (const QModelIndex& idx : cells) {
+        if (idx.row() != prevRow) {
+            text += '\n';
+            prevRow = idx.row();
+            firstInRow = true;
+        }
+        if (!firstInRow) text += '\t';
+        text += idx.data(Qt::DisplayRole).toString();
+        firstInRow = false;
+    }
+    QApplication::clipboard()->setText(text);
 }
 
 void MainForm::editAlias(int tbi)

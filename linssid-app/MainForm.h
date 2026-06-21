@@ -102,6 +102,7 @@ private:
     void applyPlotPrefs(int fntSize, int plotMin, int plotMax, bool showGrid);
     bool shouldBePlot(int tbi);
     void editAlias(int tbi);
+    void copySelection(const QModelIndexList& indexes); // copy cells to clipboard (TSV)
     std::string displayName(int tbi) const; // alias if set, otherwise essid
 
 private:
