@@ -23,6 +23,7 @@
 #include "DataStruct.h"
 
 // forward declare
+class AliasStore;
 class DataLogger;
 class DataReadyEvent;
 class Getter;
@@ -83,6 +84,7 @@ public slots:
     void showAboutBox();
     void showPrefsDlg();
     void showViewFilterDlg();
+    void showTableContextMenu(const QPoint&);
     void handleFilterDialogClosed();
     void columnWidthSave(int, int, int);
     void updatePlotPrefs(QString, int, int, bool, bool);
@@ -99,6 +101,8 @@ private:
     void loadPrefs();
     void applyPlotPrefs(int fntSize, int plotMin, int plotMax, bool showGrid);
     bool shouldBePlot(int tbi);
+    void editAlias(int tbi);
+    std::string displayName(int tbi) const; // alias if set, otherwise essid
 
 private:
     std::unique_ptr<prefsDialog> prefsDlg_;
@@ -108,6 +112,7 @@ private:
     std::unique_ptr<QStandardItemModel> model_;
     std::unique_ptr<DataLogger> dataLogger_;
     std::unique_ptr<VendorDb> vendorDb_;
+    std::unique_ptr<AliasStore> aliasStore_;
     std::unique_ptr<PrefsHandler> prefsHandler_;
     std::unique_ptr<QLabel> statusCounts_;
     std::unique_ptr<QwtPlotGrid> chan24Grid_;

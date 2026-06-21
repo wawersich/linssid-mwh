@@ -533,6 +533,7 @@
     <addaction name="actionStationCount"/>
     <addaction name="actionBW"/>
     <addaction name="actionVendor"/>
+    <addaction name="actionAlias"/>
     <addaction name="actionType"/>
     <addaction name="actionMin_Signal"/>
     <addaction name="actionMax_Signal"/>
@@ -717,6 +718,20 @@
    </property>
    <property name="text">
     <string>&amp;Vendor</string>
+   </property>
+   <property name="visible">
+    <bool>true</bool>
+   </property>
+  </action>
+  <action name="actionAlias">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="enabled">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>&amp;Alias</string>
    </property>
    <property name="visible">
     <bool>true</bool>

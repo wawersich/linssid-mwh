@@ -48,6 +48,7 @@
 #include "DataLogger.h"
 #include "PrefsHandler.h"
 #include "VendorDb.h"
+#include "AliasStore.h"
 #include "DataProxyModel.h"
 #include "ViewFilterDialog.h"
 #include "Logger.h"
@@ -145,6 +146,7 @@ MainForm::MainForm() {
     connect(mainFormWidget.actionFirst_Seen, SIGNAL(changed()), this, SLOT(reDrawTable()));
     connect(mainFormWidget.actionLast_Seen, SIGNAL(changed()), this, SLOT(reDrawTable()));
     connect(mainFormWidget.actionVendor, SIGNAL(changed()), this, SLOT(reDrawTable()));
+    connect(mainFormWidget.actionAlias, SIGNAL(changed()), this, SLOT(reDrawTable()));
     connect(mainFormWidget.actionType, SIGNAL(changed()), this, SLOT(reDrawTable()));
     connect(mainFormWidget.actionAbout, SIGNAL(triggered()), this, SLOT(showAboutBox()));
     connect(mainFormWidget.actionPrefs, SIGNAL(triggered()), this, SLOT(showPrefsDlg()));
@@ -154,7 +156,7 @@ MainForm::MainForm() {
     // Make sure the column labels below are same order as the enum <colTitle>
     model_->setHorizontalHeaderLabels(
             QString("Plot|SSID|MAC|Channel|Mode|Security|Privacy|Cipher|Frequency\
-|Quality|Signal|Load|Station Count|BW MHz|Min Sig|Max Sig|Cen Chan|First Seen|Last Seen|Vendor|Protocol|Type").split("|"));
+|Quality|Signal|Load|Station Count|BW MHz|Min Sig|Max Sig|Cen Chan|First Seen|Last Seen|Vendor|Protocol|Alias|Type").split("|"));
     proxyModel_ = make_unique<DataProxyModel>();
     proxyModel_->load(storageDir + string(FILTER_PREFS_FILE_NAME));
     proxyModel_->setSourceModel(model_.get());
@@ -164,6 +166,10 @@ MainForm::MainForm() {
     connect(mainFormWidget.mainTableView, SIGNAL(clicked(const QModelIndex &)), this, SLOT(doTableClicked(const QModelIndex &)));
     connect(mainFormWidget.mainTableView->horizontalHeader(),
             SIGNAL(sectionResized(int, int, int)), this, SLOT(columnWidthSave(int, int, int)));
+    // Right-click on a table row to set/clear its per-BSSID alias
+    mainFormWidget.mainTableView->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(mainFormWidget.mainTableView, SIGNAL(customContextMenuRequested(const QPoint &)),
+            this, SLOT(showTableContextMenu(const QPoint &)));
 
     cellDataRay_.reserve(50); // expect about 50 cells to be found. More or less is OK.
     lastBlockRequested = 0; // these global variables should be made protected
@@ -192,6 +198,8 @@ void MainForm::init() {
     MainForm::drawTimePlot();
     dataLogger_ = make_unique<DataLogger>(storageDir + string(LOG_DATA_FILE_NAME));
     vendorDb_ = make_unique<VendorDb>();
+    aliasStore_ = make_unique<AliasStore>();
+    aliasStore_->load(storageDir + string(ALIAS_FILE_NAME));
 }
 
 void MainForm::initColtoAction() {
@@ -221,6 +229,7 @@ void MainForm::initColtoAction() {
     MainForm::colToQAction[FIRST_SEEN] = mainFormWidget.actionFirst_Seen;
     MainForm::colToQAction[LAST_SEEN] = mainFormWidget.actionLast_Seen;
     MainForm::colToQAction[VENDOR] = mainFormWidget.actionVendor;
+    MainForm::colToQAction[ALIAS] = mainFormWidget.actionAlias;
 }
 
 void MainForm::initPlotGrids() {
@@ -552,6 +561,7 @@ void MainForm::closeEvent(QCloseEvent * event) {
     cellDataRay_.clear();
     savePrefs();
     if (proxyModel_) proxyModel_->save(storageDir + string(FILTER_PREFS_FILE_NAME));
+    if (aliasStore_) aliasStore_->save(storageDir + string(ALIAS_FILE_NAME));
     pGetterThread->QThread::wait();
     mainFormWidget.statusTxt->setText("Closing ...");
     mainFormWidget.statusTxt->repaint();
@@ -613,6 +623,8 @@ void MainForm::setVisibleCols() {
             !(mainFormWidget.actionLast_Seen->isChecked()));
     mainFormWidget.mainTableView->setColumnHidden(VENDOR,
             !(mainFormWidget.actionVendor->isChecked()));
+    mainFormWidget.mainTableView->setColumnHidden(ALIAS,
+            !(mainFormWidget.actionAlias->isChecked()));
     mainFormWidget.mainTableView->setColumnHidden(TYPE, true); // Not implemented. Always hide
 }
 
@@ -687,6 +699,8 @@ void MainForm::fillTable() {
         cellDataRay_[row].pTableItem[LAST_SEEN]->setTextAlignment(Qt::AlignCenter);
         cellDataRay_[row].pTableItem[VENDOR]->
                 setText(cellDataRay_[row].vendor.c_str());
+        cellDataRay_[row].pTableItem[ALIAS]->
+                setText(cellDataRay_[row].alias.c_str());
     }
     setVisibleCols();
     mainFormWidget.mainTableView->setSortingEnabled(true);
@@ -755,7 +769,7 @@ void MainForm::fillPlots() {
             markerSymbol->setStyle(cellDataRay_[tbi].BW >= 40 ? QwtSymbol::Diamond : QwtSymbol::Triangle);
 
             if (plotShowLabel_) {
-                QwtText markerLabel = QString::fromStdString(cellDataRay_[tbi].essid);
+                QwtText markerLabel = QString::fromStdString(displayName(tbi));
                 markerLabel.setColor(cellDataRay_[tbi].color);
                 int ub = static_cast<int>(mainFormWidget.timePlot->axisScaleDiv(QwtPlot::yLeft).upperBound());
                 if (cellDataRay_[tbi].signal <= ub - 5)
@@ -823,7 +837,7 @@ void MainForm::fillPlots() {
                 QPointF((float)cellDataRay_[tbi].pHistory->sampleSec[ixStart+ixLength-1],
                 cellDataRay_[tbi].signal));
             if (plotShowLabel_) {
-                QwtText markerLabel = QString::fromStdString(cellDataRay_[tbi].essid);
+                QwtText markerLabel = QString::fromStdString(displayName(tbi));
                 markerLabel.setColor(cellDataRay_[tbi].color);
                 cellDataRay_[tbi].pSignalTimeMarker->setLabelAlignment(Qt::AlignLeft | Qt::AlignTop);
                 cellDataRay_[tbi].pSignalTimeMarker->setLabel(markerLabel);
@@ -846,6 +860,53 @@ bool MainForm::shouldBePlot(int tbi)
         !proxyModel_->isFiltered(tbi)) // @TODO: Add a pref to allow plotting filtered table row
         return true;
     return false;
+}
+
+std::string MainForm::displayName(int tbi) const
+{
+    // Prefer the user-defined alias, fall back to the broadcast SSID.
+    return cellDataRay_[tbi].alias.empty() ? cellDataRay_[tbi].essid : cellDataRay_[tbi].alias;
+}
+
+void MainForm::showTableContextMenu(const QPoint& pos)
+{
+    QModelIndex proxyIndex = mainFormWidget.mainTableView->indexAt(pos);
+    if (!proxyIndex.isValid()) return;
+    int tbi = proxyModel_->mapToSource(proxyIndex).row();
+    if (tbi < 0 || tbi > maxTableIndex_) return;
+
+    QMenu menu(this);
+    QAction* setAct = menu.addAction("Set alias...");
+    QAction* clearAct = menu.addAction("Clear alias");
+    clearAct->setEnabled(!cellDataRay_[tbi].alias.empty());
+    QAction* chosen = menu.exec(mainFormWidget.mainTableView->viewport()->mapToGlobal(pos));
+    if (chosen == setAct) {
+        editAlias(tbi);
+    } else if (chosen == clearAct) {
+        cellDataRay_[tbi].alias.clear();
+        aliasStore_->set(cellDataRay_[tbi].macAddr, "");
+        aliasStore_->save(storageDir + string(ALIAS_FILE_NAME));
+        fillTable();
+        fillPlots();
+    }
+}
+
+void MainForm::editAlias(int tbi)
+{
+    bool ok = false;
+    QString current = QString::fromStdString(cellDataRay_[tbi].alias);
+    QString prompt = QString("Alias for %1\n(%2)")
+            .arg(QString::fromStdString(cellDataRay_[tbi].essid))
+            .arg(QString::fromStdString(cellDataRay_[tbi].macAddr));
+    QString text = QInputDialog::getText(this, "Set Alias", prompt,
+            QLineEdit::Normal, current, &ok);
+    if (!ok) return; // user cancelled
+    std::string alias = text.trimmed().toStdString();
+    cellDataRay_[tbi].alias = alias;
+    aliasStore_->set(cellDataRay_[tbi].macAddr, alias); // save immediately = persistent
+    aliasStore_->save(storageDir + string(ALIAS_FILE_NAME));
+    fillTable();
+    fillPlots();
 }
 
 void MainForm::resolveMesh(int tbi) {
@@ -882,6 +943,7 @@ void MainForm::initNewCell(string macAddress, int tbi) {
     cellDataRay_[tbi].firstPlot = true;
     cellDataRay_[tbi].protocol = "unknown";
     cellDataRay_[tbi].vendor = vendorDb_->lookup(macAddress);
+    cellDataRay_[tbi].alias = aliasStore_->lookup(macAddress);
     cellDataRay_[tbi].pHistory = make_unique<History>(); // give it a history
     cellDataRay_[tbi].pTimeCurve = make_unique<QwtPlotCurve>(""); // and a history curve
     QColor tempColor = qColorArray[tbi % NUMBER_OF_COLORS];

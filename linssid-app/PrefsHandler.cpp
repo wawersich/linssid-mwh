@@ -17,15 +17,16 @@ extern struct passwd *realUser;
 
 namespace {
 // 3.3.1 - Added plotprefs showLabel
+// 3.4   - Added Alias column (MAX_TABLE_COLS 21 -> 22)
 static PrefsHandler::sDefPref defPref = {// default prefs defined here
     /* version  */ LINSSIDPREFSVER,
-    /* colwidth */
-    {100, 100, 100, 100, 100, 100, 100, 100, 100,
-            100, 100, 100, 100, 100, 100, 100, 100, 100, 100},
-    /* colvis   */
-    {1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1},
+    /* colwidth */ // 22 entries; last is ALIAS
+    {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+            100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 120},
+    /* colvis   */ // 22 entries; ALIAS (last) visible by default
+    {1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1},
     /* visorder */
-    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18},
+    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21},
     /* sort     */
     { 18, 1},
     /* maingeom */

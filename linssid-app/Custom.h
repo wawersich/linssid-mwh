@@ -9,15 +9,16 @@
 #define	CUSTOM_H
 
 #define LINSSIDVERSION "3.6-ext"
-#define LINSSIDPREFSVER "3.3.1"
+#define LINSSIDPREFSVER "3.4" // 3.4 - Added Alias column
 #define LINSSIDDATALOGVER "2.8"
 #define MAX_SAMPLES 100
 #define TIME_PLOT_SCALE 100
-#define MAX_TABLE_COLS 21 // as of version 3.6-ext
+#define MAX_TABLE_COLS 22 // as of version 3.6-ext (Alias column added)
 #define VENDOR_FILE_NAME "/usr/share/linssid/oui.datc"
 #define PREFS_FILE_NAME ".linssid.prefs"
 #define LOG_DATA_FILE_NAME "LinSSID.datalog"
 #define FILTER_PREFS_FILE_NAME  ".linssid.filters"
+#define ALIAS_FILE_NAME ".linssid.aliases"
 
 enum wlDriver {
     IOCTL, NL80211
@@ -28,7 +29,7 @@ enum wlDriver {
 enum colTitle {
     PLOT, SSID, MAC, CHANNEL, MODE, SECURITY, PRIVACY,
     CIPHER, FREQUENCY, QUALITY, SIGNAL, LOAD, STATION_COUNT, BW, MINSIGNAL, MAXSIGNAL, CENCHAN,
-    FIRST_SEEN, LAST_SEEN, VENDOR, PROTOCOL, TYPE // TYPE not yet impl
+    FIRST_SEEN, LAST_SEEN, VENDOR, PROTOCOL, ALIAS, TYPE // TYPE not yet impl
 };
 
 enum pageBlockType {

@@ -48,6 +48,7 @@ struct CellData {
     using Vector = std::vector<CellData>;
     std::string macAddr;
     std::string essid;
+    std::string alias; // user-defined name for this BSSID (persisted, keyed by MAC)
     std::string mode; // master, managed, etc.
     std::string security; // on or off
     std::string privacy; // group cipher
