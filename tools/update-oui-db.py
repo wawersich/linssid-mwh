@@ -37,6 +37,14 @@ REGISTRIES = {
 # A real browser-ish User-Agent; the IEEE server rejects some default agents.
 USER_AGENT = "Mozilla/5.0 (LinSSID oui.datc updater)"
 
+# Rewrite outdated organization names to their current name. Keys must match the
+# IEEE "Organization Name" exactly (after whitespace is collapsed). Only the two
+# AVM variants are mapped here; unrelated firms like "AvMap srlu" are left alone.
+NAME_OVERRIDES = {
+    "AVM GmbH": "FRITZ! GmbH",
+    "AVM Audiovisuelles Marketing und Computersysteme GmbH": "FRITZ! GmbH",
+}
+
 DEFAULT_OUT = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "linssid-app", "assets", "oui.datc"
 )
@@ -76,6 +84,7 @@ def parse_registry(registry, text):
             continue
         # one entry per line: collapse any internal whitespace/newlines
         name = " ".join(name.split())
+        name = NAME_OVERRIDES.get(name, name)  # rewrite outdated names (e.g. AVM -> FRITZ!)
         id9 = assignment.ljust(9, "0")
         if len(id9) != 9:  # unexpected assignment width, skip defensively
             continue
