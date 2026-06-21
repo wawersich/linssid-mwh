@@ -60,6 +60,12 @@ void VendorDb::Impl::loadVendorDb()
 
 std::string VendorDb::Impl::lookup(const string& mac)
 {
+    // Locally administered addresses (bit 1 of the first octet set) are software
+    // generated / randomized (e.g. guest networks, privacy MACs) and never appear
+    // in the IEEE registry, so flag them instead of reporting <unrecognized>.
+    if (strtol(mac.substr(0, 2).c_str(), nullptr, 16) & 0x02) {
+        return "<randomized/local>";
+    }
     if (vendor.size() <= 0) {
         return "<nodb>";
     }
