@@ -13,6 +13,7 @@
 #define LINSSIDDATALOGVER "2.8"
 #define MAX_SAMPLES 100
 #define TIME_PLOT_SCALE 100
+#define PLOT_SEEN_TIMEOUT_SEC 10 // hide a device from the plot if not seen for this long (keep > scan interval)
 #define MAX_TABLE_COLS 22 // as of version 3.6-ext (Alias column added)
 #define VENDOR_FILE_NAME "/usr/share/linssid/oui.datc"
 #define PREFS_FILE_NAME ".linssid.prefs"

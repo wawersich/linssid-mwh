@@ -58,6 +58,7 @@ struct CellData {
     std::string protocol; // b,g,n,ac
     int quality; // per microsoft definition, derived from signal
     int signal; // try to get dBm
+    int lastSignal; // last signal seen (kept across scans for the channel plot)
     int load = -1; // bss load-channel util in % (-1 as not reported by BSS)
     int stationCount = -1; // bss station in % (-1 as not reported by BSS)
     int minSignal; // lowest seen

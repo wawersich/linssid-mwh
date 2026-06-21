@@ -766,6 +766,8 @@ void MainForm::fillPlots() {
     mainFormWidget.timePlot->setAxisScale(QwtPlot::xBottom,
             blockSampleTime_ - TIME_PLOT_SCALE,
             blockSampleTime_, 10);
+    // channel-plot baseline = current lower bound of the (shared) yLeft scale
+    double plotBase = mainFormWidget.chan24Plot->axisScaleDiv(QwtPlot::yLeft).lowerBound();
     for (int tbi = 0; tbi <= maxTableIndex_; tbi++) {
         // first attach plots plots we couldn't before because of sparse data
         auto markerSymbol = const_cast<QwtSymbol *>(cellDataRay_[tbi].pCntlChanPlot->symbol());
@@ -807,16 +809,20 @@ void MainForm::fillPlots() {
         cellDataRay_[tbi].xPlot[1] = cellDataRay_[tbi].cenChan - spread + 1.0;
         cellDataRay_[tbi].xPlot[2] = cellDataRay_[tbi].cenChan + spread - 1.0;
         cellDataRay_[tbi].xPlot[3] = cellDataRay_[tbi].cenChan + spread;
-        cellDataRay_[tbi].yPlot[0] = cellDataRay_[tbi].yPlot[3] = -100.0;
+        // baseline follows the axis' lower bound instead of a fixed -100, so the
+        // trapezoid reaches the bottom edge for any scale and weak signals look right
+        cellDataRay_[tbi].yPlot[0] = cellDataRay_[tbi].yPlot[3] = plotBase;
+        // use lastSignal so a device missing in this scan stays at its last level
+        // (rather than dropping to the -110 reset value) until the timeout hides it
         cellDataRay_[tbi].yPlot[1] = cellDataRay_[tbi].yPlot[2]
-                = cellDataRay_[tbi].signal;
+                = cellDataRay_[tbi].lastSignal;
         if (shouldBePlot(tbi)) {
             cellDataRay_[tbi].pBandCurve->setRawSamples(cellDataRay_[tbi].xPlot,
                     cellDataRay_[tbi].yPlot, 4);
                 // here we plot a point for the control channel
                 cellDataRay_[tbi].pCntlChanPlot->setValue(
                     QPointF((float) cellDataRay_[tbi].channel,
-                    cellDataRay_[tbi].signal));
+                    cellDataRay_[tbi].lastSignal));
         } else {
             cellDataRay_[tbi].pBandCurve->setSamples(0, 0, 0);
         }
@@ -861,7 +867,8 @@ void MainForm::fillPlots() {
 bool MainForm::shouldBePlot(int tbi)
 {
     if (cellDataRay_[tbi].pTableItem[PLOT]->checkState() == Qt::Checked &&
-        !proxyModel_->isFiltered(tbi)) // @TODO: Add a pref to allow plotting filtered table row
+        !proxyModel_->isFiltered(tbi) && // @TODO: Add a pref to allow plotting filtered table row
+        (now_ - cellDataRay_[tbi].lastSeen) <= PLOT_SEEN_TIMEOUT_SEC) // hide stale devices
         return true;
     return false;
 }
@@ -1001,6 +1008,7 @@ void MainForm::initNewCell(string macAddress, int tbi) {
     cellDataRay_[tbi].essid = "<hidden>"; // nl80211 iw doesn't report SSID line if hidden
     cellDataRay_[tbi].minSignal = 0;
     cellDataRay_[tbi].maxSignal = -120;
+    cellDataRay_[tbi].lastSignal = -110;
     cellDataRay_[tbi].firstSeen = now_;
     cellDataRay_[tbi].firstPlot = true;
     cellDataRay_[tbi].protocol = "unknown";
@@ -1113,6 +1121,7 @@ void MainForm::extractData(string tl, int &tbi, int &newBSS) {
             boost::regex_constants::icase))) {
             string tempSig = sm[1];
             cellDataRay_[tbi].signal = atoi(tempSig.c_str());
+            cellDataRay_[tbi].lastSignal = cellDataRay_[tbi].signal; // keep for the channel plot
             if (cellDataRay_[tbi].signal < cellDataRay_[tbi].minSignal)
                 cellDataRay_[tbi].minSignal = cellDataRay_[tbi].signal;
             if (cellDataRay_[tbi].signal > cellDataRay_[tbi].maxSignal)
