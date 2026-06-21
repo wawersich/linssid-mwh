@@ -70,6 +70,19 @@ For UI layout change, consider using Qt designer
 sudo apt-get install qttools5-dev-tools
 ```
 
+## Updating the vendor database (oui.datc)
+
+Manufacturer names are resolved offline from `assets/oui.datc`. To refresh it from
+the current IEEE registries (MA-L/MA-M/MA-S), run:
+
+```
+python3 tools/update-oui-db.py
+```
+
+This downloads the IEEE CSVs and rewrites `linssid-app/assets/oui.datc` in place
+(needs internet access). The updated database is installed to `/usr/share/linssid/`
+by `sudo make install`; for a quick local test you can also copy it there directly.
+
 ## Packaging
 
 ### Unsigned
