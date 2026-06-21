@@ -1,7 +1,14 @@
-# linssid-ex
+# linssid-mwh
 
 This is LinSSID with extended functionalities.
 The initial source is based on LinSSID 3.6. (https://sourceforge.net/projects/linssid/).
+
+## New Features Added - mwh
+- Fea: Alias column per BSSID - set a readable name via right-click ("Set alias..."),
+  persisted to `~/.linssid.aliases` and shown as the plot label instead of the SSID
+- Fea: "Copy" in the table's right-click menu, with multi-cell selection (copies as TSV)
+- Fea: Refreshable vendor database via `tools/update-oui-db.py` (rebuilds `oui.datc`
+  from the current IEEE MA-L/MA-M/MA-S registries); AVM renamed to FRITZ! GmbH
 
 ## New Features Added
 - New columns for BSS load and station count
